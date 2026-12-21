@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070d12">
+  <meta name="description" content="תחנת CT אינטראקטיבית לחוג רפואה בכירים בטכנודע: מציאות רבודה, צפייה בפרוסות ואבחון המקרה של עומר.">
+  <title>תחנת CT של עומר · חוג רפואה בכירים</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="css/workstation.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <img src="assets/logo.png" width="2394" height="777" alt="טכנודע – המוזיאון הישראלי לרפואה ומדע, חדרה">
+      <div class="brand-text">
+        <strong>חוג רפואה בכירים</strong>
+        <span>שיעור 14 · מיון והדמיה רפואית</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn ghost" id="printBtn" type="button">להדפסת כרטיס עמדה</button>
+    </div>
+  </header>
+
+  <div class="progress" id="progress" aria-hidden="true">
+    <span></span><span></span><span></span><span></span>
+  </div>
+
+  <main id="app"></main>
+
+  <div class="print-overlay" id="printOverlay" hidden>
+    <article class="print-sheet">
+      <img class="logo" src="assets/logo.png" alt="טכנודע">
+      <h1>כרטיס עמדת CT</h1>
+      <p><strong>חוג רפואה בכירים</strong> · שיעור 14 · המקרה של עומר</p>
+      <div class="print-target">
+        <div>
+          <img src="assets/station-qr.png" width="180" height="180" alt="קוד QR לפתיחת תחנת CT של עומר">
+        </div>
+        <div>
+          <div class="station-ring" aria-hidden="true"></div>
+          <p>יעד יישור: טבעת הסריקה מול פתח מכשיר ה־CT.</p>
+        </div>
+      </div>
+      <ol>
+        <li>הניחו את הכרטיס על מיטת ה־CT, ליד פתח הטבעת.</li>
+        <li>פתחו בטאבלט את הכתובת: technodahadera.github.io/technoda-ar/ct-omar/</li>
+        <li>בחרו «מצב מציאות רבודה» וכוונו את המצלמה האחורית אל טבעת ה־CT האמיתית.</li>
+        <li>יישרו את טבעת הסריקה מול פתח ה־CT, ואז לחצו «הפעל סריקת CT».</li>
+        <li>אם המצלמה אינה זמינה, בחרו «סימולטור CT ללא מצלמה» והמשיכו באותה פעילות.</li>
+      </ol>
+      <p>המקרה של עומר הוא מקרה לימודי בדוי לצורכי הוראה בלבד.</p>
+      <div class="actions no-print">
+        <button class="btn" id="doPrint" type="button">הדפסה</button>
+        <button class="btn secondary" id="closePrint" type="button">סגירה</button>
+      </div>
+    </article>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
