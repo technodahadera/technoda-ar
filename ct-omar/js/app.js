@@ -24,6 +24,8 @@ const state = {
   pinMode: false,
   pin: null,
   found: false,
+  hintLevel: 0,
+  hintPulse: 0,
   answers: { d1: false, d2: false, d3: false, d4: false },
   match: { arm: null, head: null, knee: null },
 };
@@ -31,6 +33,7 @@ const state = {
 const audio = new ScannerAudio();
 let scanner = null;
 let sliceCanvas, scoutCanvas;
+let hintTimer = 0;
 
 const app = document.getElementById("app");
 const progress = document.getElementById("progress");
@@ -57,6 +60,7 @@ function render() {
     scanner.destroy();
     scanner = null;
   }
+  if (state.stage !== 3) stopHintPulse();
   if (state.stage === 1) renderStage1();
   else if (state.stage === 2) renderStage2();
   else if (state.stage === 3) renderStage3();
@@ -311,8 +315,13 @@ function renderStage3() {
   const meta = SLICE_META[state.slice];
   app.innerHTML = `
     <section class="panel">
-      <span class="kicker">שלב 3 · תחנת העבודה של הרדיולוג</span>
-      <h1>16 פרוסות CT של ראש עומר</h1>
+      <div class="stage3-head">
+        <div>
+          <span class="kicker">שלב 3 · תחנת העבודה של הרדיולוג</span>
+          <h1>16 פרוסות CT של ראש עומר</h1>
+        </div>
+        <button class="btn ghost hint-btn" id="hintBtnTop" type="button">צריכים רמז?</button>
+      </div>
       <p class="lead">גללו בין הפרוסות מבסיס הגולגולת ועד הקודקוד. בתצוגה רדיולוגית מקובלת, צד ימין של עומר מופיע בצד שמאל של המסך. חפשו אזור חריג, ואז סמנו אותו.</p>
       <div class="viewer-layout">
         <div>
@@ -334,8 +343,10 @@ function renderStage3() {
             <button class="btn ${state.windowId === "brain" ? "" : "secondary"}" id="winBrain" type="button">חלון מוח / רקמה רכה</button>
             <button class="btn ${state.windowId === "bone" ? "" : "secondary"}" id="winBone" type="button">חלון עצם</button>
             <button class="btn warn" id="pinBtn" type="button">${state.pinMode ? "מצב סימון פעיל — געו בממצא" : "סמנו את הממצא"}</button>
+            <button class="btn ghost hint-btn" id="hintBtn" type="button">צריכים רמז?</button>
           </div>
           <div class="pin-banner" id="pinBanner">${pinMessage()}</div>
+          <div class="hint-banner" id="hintBanner" ${state.hintLevel ? "" : "hidden"}>${hintMessage()}</div>
           <div class="legend">
             <span>עצם — לבן בוהק</span>
             <span>אוויר — שחור</span>
@@ -379,6 +390,9 @@ function renderStage3() {
     document.getElementById("pinBtn").textContent = "מצב סימון פעיל — געו בממצא";
     document.getElementById("pinBanner").textContent = "געו בפרוסה, באזור שנראה לכם חריג. אם הפרוסה תקינה, המשיכו לגלול.";
   });
+  document.getElementById("hintBtn").addEventListener("click", onHint);
+  document.getElementById("hintBtnTop").addEventListener("click", onHint);
+  if (state.hintLevel >= 2) startHintPulse();
   sliceCanvas.addEventListener("pointerdown", onPin);
   document.getElementById("toDiag").addEventListener("click", () => {
     if (!state.found) return;
@@ -395,8 +409,55 @@ function pinMessage() {
   return "לחצו «סמנו את הממצא», ואז געו באזור החשוד על אחת הפרוסות.";
 }
 
+function hintMessage() {
+  if (state.hintLevel >= 2) {
+    return "הרמז השני: הטבעת המקווקוות מסמנת את האזור החשוד בצד ימין של עומר (צד שמאל של המסך), סביב פרוסות 9–12. עברו לחלון מוח אם עדיין לא עשיתם זאת, ואז סמנו את האזור הבהיר.";
+  }
+  if (state.hintLevel === 1) {
+    return "רמז ראשון: עברו ל«חלון מוח / רקמה רכה», גללו לפרוסות 9–12, והשוו בין צד שמאל לצד ימין של התמונה. חפשו אזור בהיר ולא־סימטרי צמוד לדופן הפנימית של הגולגולת.";
+  }
+  return "";
+}
+
+function onHint() {
+  if (state.hintLevel < 2) state.hintLevel += 1;
+  if (state.hintLevel >= 2) {
+    if (state.windowId !== "brain") state.windowId = "brain";
+    if (state.slice < 8 || state.slice > 11) state.slice = 9;
+    startHintPulse();
+    renderStage3();
+    return;
+  }
+  const banner = document.getElementById("hintBanner");
+  banner.hidden = false;
+  banner.textContent = hintMessage();
+}
+
+function startHintPulse() {
+  stopHintPulse();
+  hintTimer = window.setInterval(() => {
+    if (state.stage !== 3 || state.hintLevel < 2 || !sliceCanvas) {
+      stopHintPulse();
+      return;
+    }
+    state.hintPulse += 0.35;
+    drawViewer();
+  }, 80);
+}
+
+function stopHintPulse() {
+  if (hintTimer) {
+    clearInterval(hintTimer);
+    hintTimer = 0;
+  }
+}
+
 function drawViewer() {
-  renderSlice(sliceCanvas, state.slice, state.windowId, { size: 512, pin: state.pin && state.pin.slice === state.slice ? state.pin : null });
+  renderSlice(sliceCanvas, state.slice, state.windowId, {
+    size: 512,
+    pin: state.pin && state.pin.slice === state.slice ? state.pin : null,
+    hintPulse: state.hintLevel >= 2 ? state.hintPulse : null,
+  });
   renderScout(scoutCanvas, state.slice);
 }
 
@@ -594,6 +655,9 @@ function resetAll() {
   state.pinMode = false;
   state.pin = null;
   state.found = false;
+  state.hintLevel = 0;
+  state.hintPulse = 0;
+  stopHintPulse();
   state.answers = { d1: false, d2: false, d3: false, d4: false };
   state.match = { arm: null, head: null, knee: null };
   render();

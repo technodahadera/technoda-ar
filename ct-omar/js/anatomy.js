@@ -85,20 +85,27 @@ function inHead(x, y, shape, scale = 1) {
 /** Patient-right hematoma lives on image-left (radiological convention). */
 export function findingGeometry(slice) {
   if (!FINDING_SLICES.has(slice)) return null;
-  const local = slice - 8; // 0..3
+  const local = slice - 8; // 0..3 → slices 9–12
   const shape = headShape(slice);
   const innerBone = lerp(0.845, 0.80, smoothstep(0.75, 1, shape.t));
-  const thickness = [0.070, 0.092, 0.084, 0.062][local];
-  const rMid = innerBone - thickness * 0.48;
+  // Peak boldly on slices 10–11 so the lens jumps out while scrolling.
+  const thickness = [0.118, 0.178, 0.168, 0.108][local];
+  const rMid = innerBone - thickness * 0.52;
   return {
     cx: -shape.rx * rMid,
-    cy: shape.cy + 0.03,
-    rx: shape.rx * thickness * 1.35,
-    ry: shape.ry * 0.30,
+    cy: shape.cy + 0.02,
+    rx: shape.rx * thickness * 1.15,
+    ry: shape.ry * 0.34,
     slice,
     thickness,
     innerBone,
+    peak: local === 1 || local === 2,
   };
+}
+
+function findingMidlineShift(slice) {
+  if (!FINDING_SLICES.has(slice)) return 0;
+  return [0.016, 0.034, 0.030, 0.014][slice - 8];
 }
 
 export function isFindingSlice(slice) {
@@ -196,11 +203,13 @@ function sampleHU(x, y, slice) {
     const ang = Math.atan2(y - shape.cy, x);
     const gyri = Math.sin(ang * 11 + slice * 0.7) * Math.sin(rBrain * 28);
     hu = 40 + gyri * 6;
-    if (gyri < -0.55) hu = 14; // sulcus CSF
+    const effaced = FINDING_SLICES.has(slice) && x < -0.04;
+    if (gyri < -0.55 && !effaced) hu = 14; // sulcus CSF
   }
 
-  // Falx cerebri
-  if (slice >= 6 && Math.abs(x) < 0.012 + (1 - rBrain) * 0.01 && y < shape.cy + 0.35) {
+  // Falx cerebri — shifts slightly away from the hematoma on slices 9–12
+  const midline = findingMidlineShift(slice);
+  if (slice >= 6 && Math.abs(x - midline) < 0.012 + (1 - rBrain) * 0.01 && y < shape.cy + 0.35) {
     hu = 62;
   }
 
@@ -230,18 +239,20 @@ function sampleHU(x, y, slice) {
     if (Math.abs(x) < 0.018 && Math.abs(y - shape.cy + 0.02) < 0.10) hu = 9;
   }
 
-  // Lateral ventricles
+  // Lateral ventricles — ipsilateral ventricle compresses on finding slices
   if (slice >= 7 && slice <= 11) {
+    const shift = findingMidlineShift(slice);
     const spread = slice <= 8 ? 0.10 : 0.08;
     const vRx = slice === 11 ? 0.05 : 0.07;
     const vRy = slice >= 10 ? 0.10 : 0.14;
-    const lv = ellipseR(x, y, -spread, shape.cy - 0.02, vRx, vRy);
-    const rv = ellipseR(x, y, spread, shape.cy - 0.02, vRx, vRy);
+    const leftScale = FINDING_SLICES.has(slice) ? 0.62 : 1;
+    const lv = ellipseR(x, y, -spread + shift, shape.cy - 0.02, vRx * leftScale, vRy * leftScale);
+    const rv = ellipseR(x, y, spread + shift, shape.cy - 0.02, vRx, vRy);
     if (lv < 1 || rv < 1) hu = 8;
     // frontal horns a bit more anterior on mid slices
     if (slice >= 7 && slice <= 9) {
-      const fhL = ellipseR(x, y, -0.07, shape.cy - 0.16, 0.045, 0.07);
-      const fhR = ellipseR(x, y, 0.07, shape.cy - 0.16, 0.045, 0.07);
+      const fhL = ellipseR(x, y, -0.07 + shift, shape.cy - 0.16, 0.045 * leftScale, 0.07);
+      const fhR = ellipseR(x, y, 0.07 + shift, shape.cy - 0.16, 0.045, 0.07);
       if (fhL < 1 || fhR < 1) hu = 8;
     }
   }
@@ -268,17 +279,27 @@ function sampleHU(x, y, slice) {
     if (Math.sin(ang * 9 + slice) < -0.35 && rBrain > 0.7) hu = 16;
   }
 
-  // Educational hematoma: hyperdense crescent hugging the inner table, patient right
+  // Educational hematoma: bright biconvex/crescent lens along the inner table, patient right
   const finding = findingGeometry(slice);
   if (finding) {
-    const sector = x < -0.14 && y > shape.cy - 0.32 && y < shape.cy + 0.36;
-    const innerLimit = finding.innerBone - finding.thickness;
-    if (sector && rHead <= finding.innerBone + 0.008 && rHead >= innerLimit) {
-      const yMid = shape.cy + 0.02;
-      const taper = 1 - Math.min(1, Math.abs(y - yMid) / 0.32);
-      if (taper > 0.10) {
-        const depth = (rHead - innerLimit) / finding.thickness;
-        hu = 92 + taper * 18 + depth * 10;
+    const yMid = shape.cy + 0.02;
+    const ySpan = finding.peak ? 0.36 : 0.30;
+    const sector = x < -0.08 && Math.abs(y - yMid) < ySpan;
+    if (sector) {
+      const taper = 1 - Math.min(1, Math.abs(y - yMid) / ySpan);
+      const lens = Math.pow(Math.max(0, taper), 0.72);
+      const localThickness = finding.thickness * (0.28 + 0.72 * lens);
+      const innerLimit = finding.innerBone - localThickness;
+      const edemaLimit = innerLimit - (finding.peak ? 0.055 : 0.040);
+
+      if (rHead <= finding.innerBone + 0.006 && rHead >= innerLimit && lens > 0.08) {
+        const depth = (rHead - innerLimit) / Math.max(0.001, localThickness);
+        // Acute blood: bright white / light gray on brain window
+        hu = 78 + lens * 22 + depth * 10;
+      } else if (rHead < innerLimit && rHead >= edemaLimit && lens > 0.12) {
+        // Subtle dark edema rim just medial to the clot
+        const fade = (innerLimit - rHead) / Math.max(0.001, innerLimit - edemaLimit);
+        hu = lerp(hu, 16 + fade * 6, 0.78 * lens);
       }
     }
   }
@@ -341,10 +362,32 @@ export function renderSlice(canvas, slice, windowId = "brain", opts = {}) {
   ctx.fillText("שמאל", size * 0.92, size * 0.08);
   ctx.restore();
 
+  if (opts.hintPulse != null && isFindingSlice(slice)) {
+    drawHintRing(ctx, slice, size, opts.hintPulse);
+  }
   if (opts.pin) {
     drawPin(ctx, opts.pin.x * size, opts.pin.y * size, size, opts.pin.ok);
   }
   return canvas;
+}
+
+function drawHintRing(ctx, slice, size, pulse) {
+  const finding = findingGeometry(slice);
+  if (!finding) return;
+  const scale = size * 0.46;
+  const x = size / 2 + finding.cx * scale;
+  const y = size / 2 + finding.cy * scale;
+  const rx = Math.max(18, finding.rx * scale * 1.55);
+  const ry = Math.max(28, finding.ry * scale * 1.35);
+  const glow = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(pulse));
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 214, 90, ${glow})`;
+  ctx.lineWidth = Math.max(2.5, size * 0.008);
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawPin(ctx, x, y, size, ok) {
@@ -381,8 +424,8 @@ export function hitTestFinding(slice, nx, ny, canvasSize = 512) {
   const cy = canvasSize / 2;
   const x = (nx * canvasSize - cx) / scale;
   const y = (ny * canvasSize - cy) / scale;
-  const d = ellipseR(x, y, finding.cx, finding.cy, finding.rx * 1.55, finding.ry * 1.35);
-  return { sliceOk: true, hit: d < 1 && x < -0.12, finding };
+  const d = ellipseR(x, y, finding.cx, finding.cy, finding.rx * 2.15, finding.ry * 1.85);
+  return { sliceOk: true, hit: d < 1 && x < -0.06, finding };
 }
 
 export function renderScout(canvas, slice) {
